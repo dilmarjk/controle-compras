@@ -18,7 +18,6 @@
       --text: #212529;
       --muted: #6c757d;
     }
-
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); }
 
@@ -53,6 +52,7 @@
       cursor: pointer; margin-top: 6px;
     }
     .btn-login:hover { background: var(--primary-hover); }
+    .btn-login:disabled { opacity: 0.7; cursor: default; }
     #login-error {
       color: var(--danger); font-size: 13px; margin-top: 12px;
       text-align: center; display: none;
@@ -69,7 +69,6 @@
       background: #e9ecef; border: 1px solid var(--border); color: var(--text);
       padding: 8px 14px; border-radius: 8px; font-size: 14px; cursor: pointer;
     }
-
     .tabs {
       display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px;
       border-bottom: 1px solid var(--border); margin-bottom: 16px;
@@ -80,7 +79,6 @@
       white-space: nowrap;
     }
     .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-
     .filters { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
     .filters select, .filters input {
       padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
@@ -88,7 +86,6 @@
     }
     .filters select { min-width: 170px; }
     .filters input { flex: 1; min-width: 200px; }
-
     .item-card {
       background: var(--card); border: 1px solid var(--border); border-radius: 10px;
       padding: 12px 16px; margin-bottom: 10px;
@@ -96,12 +93,12 @@
     }
     .item-info { flex: 1; min-width: 200px; }
     .item-title { font-weight: 700; font-size: 16px; }
-    .item-desc { color: var(--muted); font-style: italic; font-size: 14px; }
+    .item-desc { color: var(--muted); font-style: italic; font-size: 14px; font-weight: 400; }
     .badge {
       display: inline-block; background: #e9ecef; color: #495057;
       font-size: 12px; padding: 2px 8px; border-radius: 6px; margin-top: 4px;
     }
-    .controls { display: flex; align-items: center; gap: 8px; }
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .qty-box {
       background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
       padding: 6px 12px; font-weight: 700; min-width: 72px; text-align: center;
@@ -115,10 +112,12 @@
       background: var(--primary); color: #fff; border: none; padding: 12px 18px;
       border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer;
     }
+    .btn-primary:hover { background: var(--primary-hover); }
     .form-grid {
       background: var(--card); border: 1px solid var(--border); border-radius: 10px;
       padding: 18px; display: grid; gap: 12px; max-width: 520px;
     }
+    .form-grid label { font-size: 13px; font-weight: 600; display: block; margin-bottom: 4px; }
     .form-grid input, .form-grid select {
       width: 100%; padding: 10px 12px; border: 1px solid var(--border);
       border-radius: 8px; font-size: 15px;
@@ -164,20 +163,20 @@
   <div id="app-screen">
     <header>
       <h1>🛒 Controle de Estoque & Compras</h1>
-      <button class="btn-logout" onclick="fazerLogout()">Sair</button>
+      <button class="btn-logout" id="btn-logout">Sair</button>
     </header>
 
     <div class="tabs">
-      <button class="tab-btn active" onclick="mudarAba('estoque', this)">📦 Estoque Atual</button>
-      <button class="tab-btn" onclick="mudarAba('retirada', this)">📤 Retirada / Devolução</button>
-      <button class="tab-btn" onclick="mudarAba('inventario', this)">📝 Inventário</button>
-      <button class="tab-btn" onclick="mudarAba('compras', this)">📋 Lista de Compras</button>
-      <button class="tab-btn" onclick="mudarAba('cadastro', this)">➕ Cadastrar Produto</button>
+      <button class="tab-btn active" data-aba="estoque">📦 Estoque Atual</button>
+      <button class="tab-btn" data-aba="retirada">📤 Retirada / Devolução</button>
+      <button class="tab-btn" data-aba="inventario">📝 Inventário</button>
+      <button class="tab-btn" data-aba="compras">📋 Lista de Compras</button>
+      <button class="tab-btn" data-aba="cadastro">➕ Cadastrar Produto</button>
     </div>
 
     <div id="filtros-bar" class="filters">
-      <select id="filtro-cat" onchange="renderizar()"><option value="Todas">Todas as categorias</option></select>
-      <input type="text" id="filtro-busca" placeholder="Pesquisar produto..." oninput="renderizar()" />
+      <select id="filtro-cat"><option value="Todas">Todas as categorias</option></select>
+      <input type="text" id="filtro-busca" placeholder="Pesquisar produto..." />
     </div>
 
     <div id="conteudo"></div>
@@ -187,21 +186,34 @@
 
   <script>
     // =========================================================================
-    // CONFIGURAÇÃO DO SUPABASE (Cole a sua SUPABASE_ANON_KEY abaixo)
+    // CONFIGURAÇÃO DO SUPABASE (use apenas a chave anon/publishable)
     // =========================================================================
     const SUPABASE_URL = "https://hdpewmostpyxzsfepnpc.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_rSkWWFTyKFAutCjwCsHsVA_np8o0PAw";
+
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let itens = [];
     let abaAtual = "estoque";
     let inventarioTemp = {};
+    let toastTimer = null;
+
+    // --- UTILITÁRIOS ---
+    function esc(valor) {
+      return String(valor ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
 
     function mostrarToast(msg) {
       const t = document.getElementById("toast");
       t.textContent = msg;
       t.style.display = "block";
-      setTimeout(() => { t.style.display = "none"; }, 2500);
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { t.style.display = "none"; }, 2500);
     }
 
     // --- AUTENTICAÇÃO ---
@@ -217,7 +229,7 @@
       }
     }
 
-document.getElementById("login-form").addEventListener("submit", async function(e) {
+    document.getElementById("login-form").addEventListener("submit", async function (e) {
       e.preventDefault();
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
@@ -228,34 +240,49 @@ document.getElementById("login-form").addEventListener("submit", async function(
       btn.disabled = true;
       btn.textContent = "Entrando...";
 
-      const { error } = await db.auth.signInWithPassword({ email, password });
-
-      btn.disabled = false;
-      btn.textContent = "Entrar";
-
-      if (error) {
-        erroEl.textContent = "Erro ao entrar: " + error.message;
+      try {
+        const { error } = await db.auth.signInWithPassword({ email, password });
+        if (error) {
+          erroEl.textContent = "Erro ao entrar: " + error.message;
+          erroEl.style.display = "block";
+        }
+        // Em caso de sucesso, o onAuthStateChange abaixo mostra a aplicação.
+      } catch (err) {
+        erroEl.textContent = "Erro ao entrar: " + (err && err.message ? err.message : err);
         erroEl.style.display = "block";
-      } else {
-        verificarSessao();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Entrar";
       }
     });
-    
-        
+
     async function fazerLogout() {
       await db.auth.signOut();
       itens = [];
+      inventarioTemp = {};
+      document.getElementById("password").value = "";
       verificarSessao();
     }
+    document.getElementById("btn-logout").addEventListener("click", fazerLogout);
 
-    // --- DADOS E RENDERIZAÇÃO ---
+    // Reage a login/logout (inclusive em outras abas).
+    db.auth.onAuthStateChange((evento) => {
+      if (evento === "SIGNED_IN" || evento === "SIGNED_OUT") {
+        // setTimeout evita chamar o Supabase de dentro do callback de auth.
+        setTimeout(verificarSessao, 0);
+      }
+    });
+
+    // --- DADOS ---
     async function carregarItens() {
       const { data, error } = await db.from("itens").select("*").order("nome");
       if (error) {
         mostrarToast("❌ Erro ao carregar dados do Supabase.");
+        console.error(error);
         return;
       }
       itens = data || [];
+      inventarioTemp = {};
       itens.forEach(i => { inventarioTemp[i.nome] = i.quantidade_atual; });
       atualizarCategorias();
       renderizar();
@@ -264,8 +291,12 @@ document.getElementById("login-form").addEventListener("submit", async function(
     function atualizarCategorias() {
       const sel = document.getElementById("filtro-cat");
       const atual = sel.value;
-      const cats = ["Todas", ...new Set(itens.map(i => i.categoria).filter(Boolean))].sort();
-      sel.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join("");
+      const cats = ["Todas", ...new Set(itens.map(i => i.categoria).filter(Boolean))].sort((a, b) => {
+        if (a === "Todas") return -1;
+        if (b === "Todas") return 1;
+        return a.localeCompare(b, "pt-BR");
+      });
+      sel.innerHTML = cats.map(c => `<option value="${esc(c)}">${c === "Todas" ? "Todas as categorias" : esc(c)}</option>`).join("");
       if (cats.includes(atual)) sel.value = atual;
     }
 
@@ -295,6 +326,7 @@ document.getElementById("login-form").addEventListener("submit", async function(
       const { error } = await db.from("itens").update({ [campo]: novoValor }).eq("nome", nome);
       if (error) {
         mostrarToast("❌ Erro ao salvar alteração.");
+        console.error(error);
         return;
       }
       const item = itens.find(i => i.nome === nome);
@@ -306,42 +338,56 @@ document.getElementById("login-form").addEventListener("submit", async function(
     async function excluirItem(nome) {
       if (!confirm(`Excluir "${nome}" do estoque?`)) return;
       const { error } = await db.from("itens").delete().eq("nome", nome);
-      if (!error) {
-        itens = itens.filter(i => i.nome !== nome);
-        mostrarToast("🗑️ Produto excluído.");
-        renderizar();
+      if (error) {
+        mostrarToast("❌ Erro ao excluir produto.");
+        console.error(error);
+        return;
       }
+      itens = itens.filter(i => i.nome !== nome);
+      delete inventarioTemp[nome];
+      mostrarToast("🗑️ Produto excluído.");
+      renderizar();
     }
 
     async function salvarInventario() {
       const updates = Object.entries(inventarioTemp).map(([nome, qtd]) =>
         db.from("itens").update({ quantidade_atual: Math.max(0, parseInt(qtd) || 0) }).eq("nome", nome)
       );
-      await Promise.all(updates);
-      mostrarToast("✅ Estoque atualizado com sucesso!");
+      const resultados = await Promise.all(updates);
+      if (resultados.some(r => r.error)) {
+        mostrarToast("❌ Alguns itens não foram atualizados.");
+      } else {
+        mostrarToast("✅ Estoque atualizado com sucesso!");
+      }
       carregarItens();
     }
 
-    async function cadastrarProduto(e) {
-      e.preventDefault();
+    async function cadastrarProduto(form) {
       const nome = document.getElementById("cad-nome").value.trim();
       const descricao = document.getElementById("cad-desc").value.trim();
-      const categoria = document.getElementById("cad-cat").value;
+      const categoria = document.getElementById("cad-cat").value.trim() || "Geral";
       const quantidade_regular = parseInt(document.getElementById("cad-min").value) || 1;
       const quantidade_atual = parseInt(document.getElementById("cad-atual").value) || 0;
 
       if (!nome) return;
+
       const { error } = await db.from("itens").upsert({
         nome, descricao, categoria, quantidade_atual, quantidade_regular
       });
 
       if (error) {
         mostrarToast("❌ Erro ao guardar produto.");
+        console.error(error);
       } else {
         mostrarToast(`✅ "${nome}" guardado!`);
-        e.target.reset();
+        form.reset();
         carregarItens();
       }
+    }
+
+    // --- RENDERIZAÇÃO ---
+    function tituloItem(i) {
+      return `${esc(i.nome)} ${i.descricao ? `<span class="item-desc">— ${esc(i.descricao)}</span>` : ""}`;
     }
 
     function renderizar() {
@@ -352,15 +398,15 @@ document.getElementById("login-form").addEventListener("submit", async function(
         box.innerHTML = lista.map(i => `
           <div class="item-card">
             <div class="item-info">
-              <div class="item-title">${i.nome} ${i.descricao ? `<span class="item-desc">— ${i.descricao}</span>` : ""}</div>
-              <span class="badge">${i.categoria || "Geral"}</span>
+              <div class="item-title">${tituloItem(i)}</div>
+              <span class="badge">${esc(i.categoria || "Geral")}</span>
             </div>
             <div class="controls">
-              <div class="qty-box">Atual: ${i.quantidade_atual}</div>
-              <div class="qty-box">Mín: ${i.quantidade_regular}</div>
-              <button class="btn-icon" onclick="atualizarCampo('${i.nome.replace(/'/g, "\\'")}', 'quantidade_regular', ${i.quantidade_regular - 1})">➖</button>
-              <button class="btn-icon" onclick="atualizarCampo('${i.nome.replace(/'/g, "\\'")}', 'quantidade_regular', ${i.quantidade_regular + 1})">➕</button>
-              <button class="btn-icon" onclick="excluirItem('${i.nome.replace(/'/g, "\\'")}')">🗑️</button>
+              <div class="qty-box">Atual: ${esc(i.quantidade_atual)}</div>
+              <div class="qty-box">Mín: ${esc(i.quantidade_regular)}</div>
+              <button class="btn-icon" data-acao="ajustar" data-nome="${esc(i.nome)}" data-campo="quantidade_regular" data-delta="-1">➖</button>
+              <button class="btn-icon" data-acao="ajustar" data-nome="${esc(i.nome)}" data-campo="quantidade_regular" data-delta="1">➕</button>
+              <button class="btn-icon" data-acao="excluir" data-nome="${esc(i.nome)}">🗑️</button>
             </div>
           </div>
         `).join("") || "<p>Nenhum produto encontrado.</p>";
@@ -371,13 +417,13 @@ document.getElementById("login-form").addEventListener("submit", async function(
         box.innerHTML = lista.map(i => `
           <div class="item-card">
             <div class="item-info">
-              <div class="item-title">${i.nome} ${i.descricao ? `<span class="item-desc">— ${i.descricao}</span>` : ""}</div>
-              <span class="badge">${i.categoria || "Geral"} • Mín: ${i.quantidade_regular}</span>
+              <div class="item-title">${tituloItem(i)}</div>
+              <span class="badge">${esc(i.categoria || "Geral")} • Mín: ${esc(i.quantidade_regular)}</span>
             </div>
             <div class="controls">
-              <div class="qty-box">Atual: ${i.quantidade_atual}</div>
-              <button class="btn-icon" onclick="atualizarCampo('${i.nome.replace(/'/g, "\\'")}', 'quantidade_atual', ${i.quantidade_atual - 1})">➖</button>
-              <button class="btn-icon" onclick="atualizarCampo('${i.nome.replace(/'/g, "\\'")}', 'quantidade_atual', ${i.quantidade_atual + 1})">➕</button>
+              <div class="qty-box">Atual: ${esc(i.quantidade_atual)}</div>
+              <button class="btn-icon" data-acao="ajustar" data-nome="${esc(i.nome)}" data-campo="quantidade_atual" data-delta="-1">➖</button>
+              <button class="btn-icon" data-acao="ajustar" data-nome="${esc(i.nome)}" data-campo="quantidade_atual" data-delta="1">➕</button>
             </div>
           </div>
         `).join("") || "<p>Nenhum produto encontrado.</p>";
@@ -387,15 +433,119 @@ document.getElementById("login-form").addEventListener("submit", async function(
         const lista = filtrarItens();
         box.innerHTML = `
           <div style="margin-bottom: 14px;">
-            <button class="btn-primary" onclick="salvarInventario()">💾 Salvar Contagem e Atualizar Estoque</button>
+            <button class="btn-primary" data-acao="salvar-inventario">💾 Salvar Contagem e Atualizar Estoque</button>
           </div>
           ${lista.map(i => `
             <div class="item-card">
               <div class="item-info">
-                <div class="item-title">${i.nome}</div>
-                <span class="badge">${i.categoria \vert{}\vert{} "Geral"} • Registrado: ${i.quantidade_atual}</span>
+                <div class="item-title">${esc(i.nome)}</div>
+                <span class="badge">${esc(i.categoria || "Geral")} • Registrado: ${esc(i.quantidade_atual)}</span>
               </div>
               <div class="controls">
-                <input type="number" min="0" value="${inventarioTemp[i.nome] ?? i.quantidade_atual}"
-                  onchange="inventarioTemp['${i.nome.replace(/'/g, "\\'")}'] = this.value"
-                  style="width: 90px; padding: 10
+                <input type="number" min="0" value="${esc(inventarioTemp[i.nome] ?? i.quantidade_atual)}"
+                  data-inv-nome="${esc(i.nome)}"
+                  style="width: 90px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 16px; text-align: center;" />
+              </div>
+            </div>
+          `).join("") || "<p>Nenhum produto encontrado.</p>"}
+        `;
+      }
+
+      else if (abaAtual === "compras") {
+        const faltando = itens
+          .filter(i => i.quantidade_atual < i.quantidade_regular)
+          .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+        if (faltando.length === 0) {
+          box.innerHTML = `<div class="alert-ok">✅ Tudo em dia! Nenhum item abaixo da quantidade mínima.</div>`;
+        } else {
+          box.innerHTML = faltando.map(i => `
+            <div class="alert-warn">
+              <strong>${esc(i.nome)}</strong>${i.descricao ? ` — ${esc(i.descricao)}` : ""}
+              <br />
+              Comprar: <strong>${i.quantidade_regular - i.quantidade_atual}</strong>
+              (atual ${esc(i.quantidade_atual)} / mín ${esc(i.quantidade_regular)})
+              • ${esc(i.categoria || "Geral")}
+            </div>
+          `).join("");
+        }
+      }
+
+      else if (abaAtual === "cadastro") {
+        const cats = [...new Set(itens.map(i => i.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+        box.innerHTML = `
+          <form class="form-grid" id="form-cadastro">
+            <div>
+              <label for="cad-nome">Nome do produto</label>
+              <input type="text" id="cad-nome" required placeholder="Ex.: Arroz" />
+            </div>
+            <div>
+              <label for="cad-desc">Descrição (opcional)</label>
+              <input type="text" id="cad-desc" placeholder="Ex.: Tipo 1, pacote 5kg" />
+            </div>
+            <div>
+              <label for="cad-cat">Categoria</label>
+              <input type="text" id="cad-cat" list="lista-categorias" placeholder="Ex.: Mercearia" />
+              <datalist id="lista-categorias">
+                ${cats.map(c => `<option value="${esc(c)}"></option>`).join("")}
+              </datalist>
+            </div>
+            <div>
+              <label for="cad-min">Quantidade mínima</label>
+              <input type="number" id="cad-min" min="0" value="1" />
+            </div>
+            <div>
+              <label for="cad-atual">Quantidade atual</label>
+              <input type="number" id="cad-atual" min="0" value="0" />
+            </div>
+            <button type="submit" class="btn-primary">💾 Guardar Produto</button>
+          </form>
+        `;
+      }
+    }
+
+    // --- EVENTOS DA INTERFACE ---
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => mudarAba(btn.dataset.aba, btn));
+    });
+    document.getElementById("filtro-cat").addEventListener("change", renderizar);
+    document.getElementById("filtro-busca").addEventListener("input", renderizar);
+
+    const conteudo = document.getElementById("conteudo");
+
+    conteudo.addEventListener("click", (e) => {
+      const el = e.target.closest("[data-acao]");
+      if (!el) return;
+      const nome = el.dataset.nome;
+      switch (el.dataset.acao) {
+        case "ajustar": {
+          const item = itens.find(i => i.nome === nome);
+          if (item) atualizarCampo(nome, el.dataset.campo, item[el.dataset.campo] + Number(el.dataset.delta));
+          break;
+        }
+        case "excluir":
+          excluirItem(nome);
+          break;
+        case "salvar-inventario":
+          salvarInventario();
+          break;
+      }
+    });
+
+    conteudo.addEventListener("change", (e) => {
+      const nome = e.target.dataset && e.target.dataset.invNome;
+      if (nome !== undefined) inventarioTemp[nome] = e.target.value;
+    });
+
+    conteudo.addEventListener("submit", (e) => {
+      if (e.target.id === "form-cadastro") {
+        e.preventDefault();
+        cadastrarProduto(e.target);
+      }
+    });
+
+    // --- INICIALIZAÇÃO ---
+    verificarSessao();
+  </script>
+</body>
+</html>
