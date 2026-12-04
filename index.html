@@ -217,16 +217,16 @@
       }
     }
 
-    document.getElementById("login-form").addEventListener("submit", async (e) => {
+document.getElementById("login-form").addEventListener("submit", async function(e) {
       e.preventDefault();
-      const btn = document.getElementById("btn-login-submit");
-      const errBox = document.getElementById("login-error");
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
+      const btn = document.getElementById("btn-login-submit");
+      const erroEl = document.getElementById("login-error");
 
+      erroEl.style.display = "none";
       btn.disabled = true;
       btn.textContent = "Entrando...";
-      errBox.style.display = "none";
 
       const { error } = await db.auth.signInWithPassword({ email, password });
 
@@ -234,13 +234,16 @@
       btn.textContent = "Entrar";
 
       if (error) {
-        errBox.textContent = "E-mail ou senha inválidos.";
-        errBox.style.display = "block";
+        erroEl.textContent = "Erro ao entrar: " + error.message;
+        erroEl.style.display = "block";
       } else {
         verificarSessao();
       }
     });
+    
+    );
 
+    
     async function fazerLogout() {
       await db.auth.signOut();
       itens = [];
