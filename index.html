@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Controle de Estoque & Compras</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --warning: #d97706;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding-bottom: 40px; }
+
+    header {
+      background: var(--primary);
+      color: white;
+      padding: 16px 20px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    header h1 { font-size: 1.25rem; font-weight: 700; }
+
+    /* Barra de Navegação Responsiva */
+    nav.tabs {
+      display: flex;
+      overflow-x: auto;
+      background: white;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 56px;
+      z-index: 99;
+      scrollbar-width: none;
+    }
+    nav.tabs::-webkit-scrollbar { display: none; }
+    nav.tabs button {
+      flex: 1 0 auto;
+      padding: 14px 16px;
+      border: none;
+      background: transparent;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      white-space: nowrap;
+    }
+    nav.tabs button.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      background: #eff6ff;
+    }
+
+    .container { max-width: 1100px; margin: 16px auto; padding: 0 14px; }
+
+    /* Filtros */
+    .filters {
+      display: grid;
+      grid-template-columns: 1fr 220px;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 640px) { .filters { grid-template-columns: 1fr; } }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 1rem;
+      background: white;
+    }
+
+    /* Grade Adaptativa de Cards (Celular 1 col, Tablet 2 cols, Desktop 3 cols) */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 1024px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .item-title { font-weight: 700; font-size: 1.05rem; }
+    .item-desc { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+    .badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+      white-space: nowrap;
+    }
+    .badge.falta { background: #fee2e2; color: var(--danger); }
+    .badge.ok { background: #dcfce7; color: var(--success); }
+
+    /* Controles Touch-Friendly (mínimo 46px) */
+    .stepper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #f8fafc;
+      padding: 6px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .btn-step {
+      width: 48px;
+      height: 46px;
+      border: none;
+      border-radius: 8px;
+      font-size: 1.3rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn-minus { background: #fee2e2; color: var(--danger); }
+    .btn-plus { background: #dcfce7; color: var(--success); }
+    .step-value { font-size: 1.15rem; font-weight: 700; text-align: center; }
+    .step-label { font-size: 0.75rem; color: var(--muted); display: block; font-weight: 400; }
+
+    .btn {
+      padding: 14px 18px;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      min-height: 48px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-primary { background: var(--primary); color: white; width: 100%; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: #e2e8f0; color: var(--text); }
+    .btn-danger { background: #fee2e2; color: var(--danger); }
+
+    .action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+      background: white;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .action-bar .btn { flex: 1 1 200px; }
+
+    .setor-titulo {
+      margin: 20px 0 10px;
+      font-size: 1.1rem;
+      color: var(--primary);
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 4px;
+    }
+
+    .form-box {
+      background: white;
+      padding: 18px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 640px) { .form-row { grid-template-columns: 1fr; } }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #1e293b;
+      color: white;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      z-index: 999;
+      display: none;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🛒 Controle de Estoque & Compras</h1>
+</header>
+
+<nav class="tabs">
+  <button class="active" onclick="mudarAba('estoque', this)">📦 Estoque Atual</button>
+  <button onclick="mudarAba('retirada', this)">📤 Retirada / Devolução</button>
+  <button onclick="mudarAba('inventario', this)">📝 Inventário</button>
+  <button onclick="mudarAba('compras', this)">📋 Lista de Compras</button>
+  <button onclick="mudarAba('ideal', this)">⚙️ Estoque Ideal</button>
+  <button onclick="mudarAba('cadastro', this)">➕ Cadastrar</button>
+</nav>
+
+<div class="container">
+  <!-- Barra de Busca e Filtro por Setor -->
+  <div id="barra-filtros" class="filters">
+    <input type="text" id="busca" placeholder="🔍 Buscar produto ou descrição..." oninput="renderizar()" />
+    <select id="filtro-categoria" onchange="renderizar()">
+      <option value="">Todos os setores</option>
+    </select>
+  </div>
+
+  <!-- ABA 1: ESTOQUE ATUAL (Consulta limpa) -->
+  <section id="aba-estoque"></section>
+
+  <!-- ABA 2: RETIRADA / DEVOLUÇÃO RÁPIDA -->
+  <section id="aba-retirada" class="hidden"></section>
+
+  <!-- ABA 3: INVENTÁRIO / CONTAGEM -->
+  <section id="aba-inventario" class="hidden">
+    <div class="action-bar">
+      <button class="btn btn-primary" onclick="aplicarInventario()">✅ Atualizar Estoque Atual com Valores do Inventário</button>
+      <button class="btn btn-secondary" onclick="preencherInventario('ideal')">🔄 Igualar ao Ideal</button>
+      <button class="btn btn-danger" onclick="preencherInventario('zero')">0️⃣ Zerar Contagem</button>
+    </div>
+    <div id="lista-inventario" class="grid"></div>
+  </section>
+
+  <!-- ABA 4: LISTA DE COMPRAS (Reposição) -->
+  <section id="aba-compras" class="hidden"></section>
+
+  <!-- ABA 5: ESTOQUE IDEAL (Configuração) -->
+  <section id="aba-ideal" class="hidden"></section>
+
+  <!-- ABA 6: CADASTRO E IMPORTAÇÃO EM LOTE -->
+  <section id="aba-cadastro" class="hidden">
+    <div class="form-box">
+      <h3>Cadastrar / Atualizar Produto</h3>
+      <input type="text" id="cad-nome" placeholder="Nome do produto (ex: Arroz 5kg)" />
+      <input type="text" id="cad-desc" placeholder="Descrição detalhada (opcional)" />
+      <input type="text" id="cad-cat" placeholder="Setor / Categoria (ex: Alimentos, Limpeza)" value="Geral" />
+      <div class="form-row">
+        <div>
+          <label style="font-size:0.85rem;color:var(--muted)">Estoque Ideal (Mínimo)</label>
+          <input type="number" id="cad-ideal" min="0" value="1" oninput="document.getElementById('cad-atual').value = this.value" />
+        </div>
+        <div>
+          <label style="font-size:0.85rem;color:var(--muted)">Estoque Atual (Padrão = Ideal)</label>
+          <input type="number" id="cad-atual" min="0" value="1" />
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="salvarProduto()">💾 Salvar Produto</button>
+    </div>
+
+    <div class="form-box">
+      <h3>Importação Rápida em Lote (CSV / Texto)</h3>
+      <p style="font-size:0.85rem;color:var(--muted)">Cole linhas no formato: <b>Nome;Descrição;Setor;Estoque Ideal</b> (um item por linha).</p>
+      <textarea id="lote-texto" rows="6" placeholder="Arroz;Tipo 1 - 5kg;Alimentos;2&#10;Feijão;Carioca - 1kg;Alimentos;2&#10;Detergente;Neutro 500ml;Limpeza;3"></textarea>
+      <button class="btn btn-secondary" onclick="importarLote()">📥 Importar Lista</button>
+    </div>
+  </section>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+  // =========================================================================
+  // CONFIGURAÇÃO DO SUPABASE (Substitua pelos dados do seu projeto)
+  // =========================================================================
+  const SUPABASE_URL = "https://hdpewmostpyxzsfepnpc.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_rSkWWFTyKFAutCjwCsHsVA_np8o0PAw";
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  let itens = [];
+  let inventarioRascunho = {};
+  let abaAtual = "estoque";
+
+  function mostrarAviso(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.style.display = "block";
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => { t.style.display = "none"; }, 2800);
+  }
+
+  async function carregarItens() {
+    const { data, error } = await db
+      .from("itens")
+      .select("*")
+      .order("categoria", { ascending: true })
+      .order("nome", { ascending: true });
+
+    if (error) {
+      console.error(error);
+      mostrarAviso("❌ Erro ao conectar no Supabase. Verifique URL e Chave.");
+      return;
+    }
+
+    itens = data || [];
+    itens.forEach(item => {
+      if (inventarioRascunho[item.nome] === undefined) {
+        inventarioRascunho[item.nome] = item.quantidade_atual;
+      }
+    });
+
+    atualizarFiltroCategorias();
+    renderizar();
+  }
+
+  function atualizarFiltroCategorias() {
+    const select = document.getElementById("filtro-categoria");
+    const valorAtual = select.value;
+    const categorias = [...new Set(itens.map(i => i.categoria || "Geral"))].sort();
+    select.innerHTML = '<option value="">Todos os setores</option>' +
+      categorias.map(c => `<option value="${c}">${c}</option>`).join("");
+    select.value = valorAtual;
+  }
+
+  function mudarAba(novaAba, btn) {
+    abaAtual = novaAba;
+    document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+
+    document.querySelectorAll("section[id^='aba-']").forEach(s => s.classList.add("hidden"));
+    document.getElementById(`aba-${novaAba}`).classList.remove("hidden");
+
+    const barraFiltros = document.getElementById("barra-filtros");
+    barraFiltros.classList.toggle("hidden", novaAba === "cadastro");
+
+    renderizar();
+  }
+
+  function filtrarItens() {
+    const termo = document.getElementById("busca").value.toLowerCase().trim();
+    const cat = document.getElementById("filtro-categoria").value;
+
+    return itens.filter(i => {
+      const matchTexto = !termo ||
+        i.nome.toLowerCase().includes(termo) ||
+        (i.descricao && i.descricao.toLowerCase().includes(termo));
+      const matchCat = !cat || (i.categoria || "Geral") === cat;
+      return matchTexto && matchCat;
+    });
+  }
+
+  function renderizar() {
+    const filtrados = filtrarItens();
+
+    if (abaAtual === "estoque") {
+      const el = document.getElementById("aba-estoque");
+      if (!filtrados.length) { el.innerHTML = "<p>Nenhum produto encontrado.</p>"; return; }
+      el.innerHTML = `<div class="grid">` + filtrados.map(i => {
+        const falta = Math.max(0, i.quantidade_regular - i.quantidade_atual);
+        return `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="item-title">${i.nome}</div>
+                ${i.descricao ? `<div class="item-desc">${i.descricao}</div>` : ""}
+              </div>
+              <span class="badge">${i.categoria || "Geral"}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid var(--border)">
+              <span>Atual: <b>${i.quantidade_atual}</b> / Ideal: <b>${i.quantidade_regular}</b></span>
+              <span class="badge ${falta > 0 ? 'falta' : 'ok'}">${falta > 0 ? `Faltam ${falta}` : 'OK'}</span>
+            </div>
+          </div>`;
+      }).join("") + `</div>`;
+    }
+
+    if (abaAtual === "retirada") {
+      const el = document.getElementById("aba-retirada");
+      el.innerHTML = `<div class="grid">` + filtrados.map(i => `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="item-title">${i.nome}</div>
+              ${i.descricao ? `<div class="item-desc">${i.descricao}</div>` : ""}
+            </div>
+            <span class="badge">${i.categoria || "Geral"}</span>
+          </div>
+          <div class="stepper">
+            <button class="btn-step btn-minus" onclick="alterarAtual('${i.nome.replace(/'/g, "\\'")}', -1)">➖</button>
+            <div class="step-value">${i.quantidade_atual}<span class="step-label">em estoque (ideal: ${i.quantidade_regular})</span></div>
+            <button class="btn-step btn-plus" onclick="alterarAtual('${i.nome.replace(/'/g, "\\'")}', 1)">➕</button>
+          </div>
+        </div>`).join("") + `</div>`;
+    }
+
+    if (abaAtual === "inventario") {
+      const el = document.getElementById("lista-inventario");
+      el.innerHTML = filtrados.map(i => {
+        const val = inventarioRascunho[i.nome] ?? i.quantidade_atual;
+        return `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="item-title">${i.nome}</div>
+                <div class="item-desc">Atual no sistema: ${i.quantidade_atual} | Ideal: ${i.quantidade_regular}</div>
+              </div>
+              <span class="badge">${i.categoria || "Geral"}</span>
+            </div>
+            <input type="number" min="0" value="${val}"
+              onchange="inventarioRascunho['${i.nome.replace(/'/g, "\\'")}'] = Math.max(0, parseInt(this.value || 0))" />
+          </div>`;
+      }).join("");
+    }
+
+    if (abaAtual === "compras") {
+      const el = document.getElementById("aba-compras");
+      const emFalta = filtrados.filter(i => i.quantidade_atual < i.quantidade_regular);
+      if (!emFalta.length) {
+        el.innerHTML = `<div class="card"><p>🎉 Tudo certo! Nenhum item abaixo do estoque ideal.</p></div>`;
+        return;
+      }
+
+      const porSetor = {};
+      emFalta.forEach(i => {
+        const s = i.categoria || "Geral";
+        if (!porSetor[s]) porSetor[s] = [];
+        porSetor[s].push(i);
+      });
+
+      el.innerHTML = Object.keys(porSetor).sort().map(setor => `
+        <h3 class="setor-titulo">📍 ${setor}</h3>
+        <div class="grid">
+          ${porSetor[setor].map(i => {
+            const comprar = i.quantidade_regular - i.quantidade_atual;
+            return `
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <div class="item-title">${i.nome}</div>
+                    ${i.descricao ? `<div class="item-desc">${i.descricao}</div>` : ""}
+                  </div>
+                  <span class="badge falta">Comprar ${comprar}</span>
+                </div>
+                <div style="font-size:0.85rem;color:var(--muted)">Em casa: ${i.quantidade_atual} | Ideal: ${i.quantidade_regular}</div>
+              </div>`;
+          }).join("")}
+        </div>
+      `).join("");
+    }
+
+    if (abaAtual === "ideal") {
+      const el = document.getElementById("aba-ideal");
+      el.innerHTML = `<div class="grid">` + filtrados.map(i => `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="item-title">${i.nome}</div>
+              ${i.descricao ? `<div class="item-desc">${i.descricao}</div>` : ""}
+            </div>
+            <span class="badge">${i.categoria || "Geral"}</span>
+          </div>
+          <div class="stepper">
+            <button class="btn-step btn-minus" onclick="alterarIdeal('${i.nome.replace(/'/g, "\\'")}', -1)">➖</button>
+            <div class="step-value">${i.quantidade_regular}<span class="step-label">estoque ideal</span></div>
+            <button class="btn-step btn-plus" onclick="alterarIdeal('${i.nome.replace(/'/g, "\\'")}', 1)">➕</button>
+          </div>
+        </div>`).join("") + `</div>`;
+    }
+  }
+
+  async function alterarAtual(nome, delta) {
+    const item = itens.find(i => i.nome === nome);
+    if (!item) return;
+    const novoValor = Math.max(0, item.quantidade_atual + delta);
+    item.quantidade_atual = novoValor;
+    inventarioRascunho[nome] = novoValor;
+    renderizar();
+
+    const { error } = await db.from("itens").update({ quantidade_atual: novoValor }).eq("nome", nome);
+    if (error) mostrarAviso("❌ Erro ao salvar no banco.");
+  }
+
+  async function alterarIdeal(nome, delta) {
+    const item = itens.find(i => i.nome === nome);
+    if (!item) return;
+    const novoIdeal = Math.max(0, item.quantidade_regular + delta);
+    item.quantidade_regular = novoIdeal;
+    renderizar();
+
+    const { error } = await db.from("itens").update({ quantidade_regular: novoIdeal }).eq("nome", nome);
+    if (error) mostrarAviso("❌ Erro ao salvar meta.");
+  }
+
+  function preencherInventario(modo) {
+    itens.forEach(i => {
+      inventarioRascunho[i.nome] = modo === "ideal" ? i.quantidade_regular : 0;
+    });
+    renderizar();
+    mostrarAviso(modo === "ideal" ? "Campos igualados ao Estoque Ideal." : "Campos zerados. Clique em Atualizar para confirmar.");
+  }
+
+  async function aplicarInventario() {
+    const atualizacoes = itens.map(i => ({
+      nome: i.nome,
+      descricao: i.descricao,
+      categoria: i.categoria,
+      quantidade_regular: i.quantidade_regular,
+      quantidade_atual: inventarioRascunho[i.nome] ?? i.quantidade_atual
+    }));
+
+    const { error } = await db.from("itens").upsert(atualizacoes);
+    if (error) {
+      mostrarAviso("❌ Erro ao atualizar inventário.");
+      return;
+    }
+    mostrarAviso("✅ Estoque atual atualizado com sucesso!");
+    await carregarItens();
+  }
+
+  async function salvarProduto() {
+    const nome = document.getElementById("cad-nome").value.trim();
+    const descricao = document.getElementById("cad-desc").value.trim();
+    const categoria = document.getElementById("cad-cat").value.trim() || "Geral";
+    const quantidade_regular = Math.max(0, parseInt(document.getElementById("cad-ideal").value || 1));
+    const quantidade_atual = Math.max(0, parseInt(document.getElementById("cad-atual").value || quantidade_regular));
+
+    if (!nome) { mostrarAviso("⚠️ Informe o nome do produto."); return; }
+
+    const { error } = await db.from("itens").upsert({
+      nome, descricao, categoria, quantidade_atual, quantidade_regular
+    });
+
+    if (error) { mostrarAviso("❌ Erro ao salvar produto."); return; }
+
+    document.getElementById("cad-nome").value = "";
+    document.getElementById("cad-desc").value = "";
+    mostrarAviso(`✅ '${nome}' salvo!`);
+    await carregarItens();
+  }
+
+  async function importarLote() {
+    const texto = document.getElementById("lote-texto").value.trim();
+    if (!texto) return;
+
+    const linhas = texto.split("\n");
+    const registros = [];
+
+    for (const linha of linhas) {
+      const partes = linha.split(";");
+      const nome = (partes[0] || "").trim();
+      if (!nome) continue;
+      const descricao = (partes[1] || "").trim();
+      const categoria = (partes[2] || "Geral").trim();
+      const ideal = Math.max(0, parseInt((partes[3] || "1").trim()) || 1);
+
+      registros.push({
+        nome,
+        descricao,
+        categoria,
+        quantidade_regular: ideal,
+        quantidade_atual: ideal // Padrão inicial Atual = Ideal
+      });
+    }
+
+    if (!registros.length) return;
+    const { error } = await db.from("itens").upsert(registros);
+    if (error) { mostrarAviso("❌ Erro na importação."); return; }
+
+    document.getElementById("lote-texto").value = "";
+    mostrarAviso(`✅ ${registros.length} itens importados com sucesso!`);
+    await carregarItens();
+  }
+
+  carregarItens();
+</script>
+</body>
+</html>
