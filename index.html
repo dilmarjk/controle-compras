@@ -1,474 +1,743 @@
-import streamlit as st
-import sqlite3
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Controle de Estoque & Compras</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --card: #ffffff;
+      --border: #dee2e6;
+      --primary: #0d6efd;
+      --primary-hover: #0b5ed7;
+      --danger: #dc3545;
+      --success: #198754;
+      --warning: #ffc107;
+      --text: #212529;
+      --muted: #6c757d;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
 
-st.set_page_config(page_title="Controle de Estoque", page_icon="🛒", layout="wide")
+    /* TELA DE LOGIN */
+    #login-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .login-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px 24px;
+      width: 100%;
+      max-width: 380px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+    }
+    .login-card h2 { margin: 0 0 6px; font-size: 22px; text-align: center; }
+    .login-card p { margin: 0 0 20px; color: var(--muted); font-size: 14px; text-align: center; }
+    .login-group { margin-bottom: 14px; }
+    .login-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .login-group input {
+      width: 100%; padding: 12px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 16px;
+    }
+    .btn-login {
+      width: 100%; padding: 12px; background: var(--primary); color: #fff;
+      border: none; border-radius: 8px; font-size: 16px; font-weight: 600;
+      cursor: pointer; margin-top: 6px;
+    }
+    .btn-login:hover { background: var(--primary-hover); }
+    .btn-login:disabled { opacity: 0.7; cursor: default; }
+    #login-error {
+      color: var(--danger); font-size: 13px; margin-top: 12px;
+      text-align: center; display: none;
+    }
 
-st.markdown("""
-    <style>
-    .stApp { background-color: #f8f9fa; }
-    .minimo-box {
-        background-color: #ffffff;
-        border: 1px solid #dee2e6;
-        border-radius: 8px;
-        padding: 6px 12px;
-        text-align: center;
-        font-size: 16px;
-        font-weight: bold;
+    /* APLICAÇÃO PRINCIPAL */
+    #app-screen { display: none; max-width: 1000px; margin: 0 auto; padding: 16px; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 16px; gap: 12px;
     }
-    .atual-box {
-        background-color: #ffffff;
-        border: 1px solid #ced4da;
-        border-radius: 8px;
-        padding: 6px 12px;
-        text-align: center;
-        font-size: 16px;
-        font-weight: bold;
+    header h1 { margin: 0; font-size: 22px; }
+    .btn-logout {
+      background: #e9ecef; border: 1px solid var(--border); color: var(--text);
+      padding: 8px 14px; border-radius: 8px; font-size: 14px; cursor: pointer;
     }
-    [class*="st-key-inv_ctl_"] [data-testid="stHorizontalBlock"] {
-        flex-wrap: nowrap !important;
-        align-items: center;
-        gap: 8px;
+    .tabs {
+      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px;
+      border-bottom: 1px solid var(--border); margin-bottom: 16px;
     }
-    [class*="st-key-inv_ctl_"] [data-testid="stColumn"] {
-        min-width: 0 !important;
+    .tab-btn {
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 14px; font-size: 14px; font-weight: 600; cursor: pointer;
+      white-space: nowrap;
     }
-    [class*="st-key-inv_ctl_"] .stButton > button {
-        width: 100% !important;
-        height: 56px !important;
-        font-size: 26px !important;
-        font-weight: bold;
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .filters { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+    .filters select, .filters input {
+      padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 15px; background: var(--card);
     }
-    [class*="st-key-inv_ctl_"] input[type="number"] {
-        text-align: center;
-        font-size: 22px;
-        font-weight: bold;
-        height: 56px;
+    .filters select { min-width: 170px; }
+    .filters input { flex: 1; min-width: 200px; }
+    .item-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 16px; margin-bottom: 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
     }
-    [class*="st-key-inv_ctl_"] [data-testid="stNumberInputStepUp"],
-    [class*="st-key-inv_ctl_"] [data-testid="stNumberInputStepDown"] {
-        display: none;
+    .item-info { flex: 1; min-width: 200px; }
+    .item-title { font-weight: 700; font-size: 16px; }
+    .item-desc { color: var(--muted); font-style: italic; font-size: 14px; font-weight: 400; }
+    .badge {
+      display: inline-block; background: #e9ecef; color: #495057;
+      font-size: 12px; padding: 2px 8px; border-radius: 6px; margin-top: 4px;
     }
-    @media (max-width: 767px) {
-        .stButton > button {
-            width: 100% !important;
-            height: 48px !important;
-            font-size: 16px !important;
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .qty-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 12px; font-weight: 700; min-width: 72px; text-align: center;
+    }
+    .btn-icon {
+      min-width: 44px; height: 44px; border: 1px solid var(--border);
+      background: var(--card); border-radius: 8px; font-size: 18px; cursor: pointer;
+    }
+    .btn-icon:active { transform: scale(0.96); }
+    .btn-primary {
+      background: var(--primary); color: #fff; border: none; padding: 12px 18px;
+      border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .form-grid {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 18px; display: grid; gap: 12px; max-width: 520px;
+    }
+    .form-grid label { font-size: 13px; font-weight: 600; display: block; margin-bottom: 4px; }
+    .form-grid input, .form-grid select {
+      width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 15px;
+    }
+    .alert-warn {
+      background: #fff3cd; border: 1px solid #ffecb5; color: #664d03;
+      padding: 12px 16px; border-radius: 8px; margin-bottom: 8px;
+    }
+    .compra-item { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+    .compra-check { width: 22px; height: 22px; flex-shrink: 0; cursor: pointer; }
+    .alert-ok {
+      background: #d1e7dd; border: 1px solid #badbcc; color: #0f5132;
+      padding: 14px 16px; border-radius: 8px;
+    }
+    /* MODAL DE CONFIRMAÇÃO */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(17, 24, 39, 0.55);
+      backdrop-filter: blur(2px);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px; z-index: 1000;
+    }
+    .modal-overlay.show { display: flex; animation: modalFade 0.15s ease-out; }
+    .modal-box {
+      background: var(--card); border-radius: 16px; width: 100%; max-width: 440px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.25); overflow: hidden;
+      animation: modalPop 0.18s ease-out;
+    }
+    .modal-header { display: flex; align-items: center; gap: 14px; padding: 22px 24px 8px; }
+    .modal-icon {
+      width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 22px;
+      background: #e7f1ff; color: var(--primary);
+    }
+    .modal-icon.danger { background: #fde8ea; color: var(--danger); }
+    .modal-title { margin: 0; font-size: 18px; font-weight: 700; }
+    .modal-body { padding: 4px 24px 8px 82px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .modal-list {
+      list-style: none; margin: 12px 0 0; padding: 0; max-height: 220px; overflow-y: auto;
+      border: 1px solid var(--border); border-radius: 10px;
+    }
+    .modal-list li {
+      display: flex; justify-content: space-between; gap: 12px;
+      padding: 9px 12px; font-size: 14px; color: var(--text);
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-list li:last-child { border-bottom: none; }
+    .modal-list .qtd { font-weight: 700; color: var(--success); white-space: nowrap; }
+    .modal-footer {
+      display: flex; justify-content: flex-end; gap: 10px;
+      padding: 18px 24px 22px; background: #fff;
+    }
+    .modal-btn {
+      padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--text);
+    }
+    .modal-btn:hover { background: #f1f3f5; }
+    .modal-btn.confirm { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .modal-btn.confirm:hover { background: var(--primary-hover); }
+    .modal-btn.confirm.danger { background: var(--danger); border-color: var(--danger); }
+    .modal-btn.confirm.danger:hover { background: #bb2d3b; }
+    @keyframes modalFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes modalPop { from { transform: translateY(10px) scale(0.97); opacity: 0; } to { transform: none; opacity: 1; } }
+    @media (max-width: 480px) { .modal-body { padding-left: 24px; } }
+
+    #toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #212529; color: #fff; padding: 10px 18px; border-radius: 8px;
+      font-size: 14px; display: none; z-index: 999;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TELA DE LOGIN -->
+  <div id="login-screen">
+    <div class="login-card">
+      <h2>🛒 Controle de Estoque</h2>
+      <p>Entre com seu e-mail e senha para acessar</p>
+      <form id="login-form">
+        <div class="login-group">
+          <label for="email">E-mail</label>
+          <input type="email" id="email" required placeholder="seu@email.com" autocomplete="email" />
+        </div>
+        <div class="login-group">
+          <label for="password">Senha</label>
+          <input type="password" id="password" required placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn-login" id="btn-login-submit">Entrar</button>
+        <div id="login-error"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TELA PRINCIPAL DO SISTEMA -->
+  <div id="app-screen">
+    <header>
+      <h1>🛒 Controle de Estoque & Compras</h1>
+      <button class="btn-logout" id="btn-logout">Sair</button>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-aba="estoque">📦 Estoque Atual</button>
+      <button class="tab-btn" data-aba="retirada">📤 Retirada / Devolução</button>
+      <button class="tab-btn" data-aba="inventario">📝 Inventário</button>
+      <button class="tab-btn" data-aba="compras">📋 Lista de Compras</button>
+      <button class="tab-btn" data-aba="cadastro">➕ Cadastrar Produto</button>
+    </div>
+
+    <div id="filtros-bar" class="filters">
+      <select id="filtro-cat"><option value="Todas">Todas as categorias</option></select>
+      <input type="text" id="filtro-busca" placeholder="Pesquisar produto..." />
+    </div>
+
+    <div id="conteudo"></div>
+  </div>
+
+  <!-- MODAL DE CONFIRMAÇÃO -->
+  <div id="modal-overlay" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-icon" id="modal-icon">🛒</div>
+        <h3 class="modal-title" id="modal-title"></h3>
+      </div>
+      <div class="modal-body">
+        <div id="modal-msg"></div>
+        <ul class="modal-list" id="modal-list"></ul>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="modal-btn" id="modal-cancel">Cancelar</button>
+        <button type="button" class="modal-btn confirm" id="modal-confirm">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURAÇÃO DO SUPABASE (use apenas a chave anon/publishable)
+    // =========================================================================
+    const SUPABASE_URL = "https://hdpewmostpyxzsfepnpc.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_rSkWWFTyKFAutCjwCsHsVA_np8o0PAw";
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let itens = [];
+    let abaAtual = "estoque";
+    let inventarioTemp = {};
+    let comprasMarcadas = new Set();
+    let toastTimer = null;
+
+    // --- UTILITÁRIOS ---
+    function esc(valor) {
+      return String(valor ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function mostrarToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { t.style.display = "none"; }, 2500);
+    }
+
+    // Modal de confirmação. Retorna uma Promise<boolean> (true = confirmou).
+    function confirmarModal({ titulo, mensagem, itens = [], textoConfirmar = "Confirmar", perigo = false, icone = "🛒" }) {
+      return new Promise(resolve => {
+        const overlay = document.getElementById("modal-overlay");
+        const btnOk = document.getElementById("modal-confirm");
+        const btnCancel = document.getElementById("modal-cancel");
+        const iconEl = document.getElementById("modal-icon");
+        const lista = document.getElementById("modal-list");
+
+        document.getElementById("modal-title").textContent = titulo;
+        document.getElementById("modal-msg").textContent = mensagem;
+        iconEl.textContent = icone;
+        iconEl.classList.toggle("danger", perigo);
+        btnOk.textContent = textoConfirmar;
+        btnOk.classList.toggle("danger", perigo);
+
+        lista.innerHTML = itens.map(i =>
+          `<li><span>${esc(i.nome)}</span><span class="qtd">${esc(i.detalhe)}</span></li>`
+        ).join("");
+        lista.style.display = itens.length ? "block" : "none";
+
+        function fechar(resultado) {
+          overlay.classList.remove("show");
+          btnOk.removeEventListener("click", onOk);
+          btnCancel.removeEventListener("click", onCancel);
+          overlay.removeEventListener("click", onOverlay);
+          document.removeEventListener("keydown", onKey);
+          resolve(resultado);
         }
+        const onOk = () => fechar(true);
+        const onCancel = () => fechar(false);
+        const onOverlay = (e) => { if (e.target === overlay) fechar(false); };
+        const onKey = (e) => { if (e.key === "Escape") fechar(false); };
+
+        btnOk.addEventListener("click", onOk);
+        btnCancel.addEventListener("click", onCancel);
+        overlay.addEventListener("click", onOverlay);
+        document.addEventListener("keydown", onKey);
+
+        overlay.classList.add("show");
+        btnOk.focus();
+      });
     }
-    @media (min-width: 768px) and (max-width: 1024px) {
-        .stButton > button {
-            height: 44px !important;
-            font-size: 15px !important;
+
+    // --- AUTENTICAÇÃO ---
+    async function verificarSessao() {
+      const { data: { session } } = await db.auth.getSession();
+      if (session) {
+        document.getElementById("login-screen").style.display = "none";
+        document.getElementById("app-screen").style.display = "block";
+        carregarItens();
+      } else {
+        document.getElementById("login-screen").style.display = "flex";
+        document.getElementById("app-screen").style.display = "none";
+      }
+    }
+
+    document.getElementById("login-form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const btn = document.getElementById("btn-login-submit");
+      const erroEl = document.getElementById("login-error");
+
+      erroEl.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "Entrando...";
+
+      try {
+        const { error } = await db.auth.signInWithPassword({ email, password });
+        if (error) {
+          erroEl.textContent = "Erro ao entrar: " + error.message;
+          erroEl.style.display = "block";
         }
+        // Em caso de sucesso, o onAuthStateChange abaixo mostra a aplicação.
+      } catch (err) {
+        erroEl.textContent = "Erro ao entrar: " + (err && err.message ? err.message : err);
+        erroEl.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Entrar";
+      }
+    });
+
+    async function fazerLogout() {
+      await db.auth.signOut();
+      itens = [];
+      inventarioTemp = {};
+      comprasMarcadas.clear();
+      document.getElementById("password").value = "";
+      verificarSessao();
     }
-    </style>
-""", unsafe_allow_html=True)
-
-@st.cache_resource
-def get_db():
-    conn = sqlite3.connect("estoque.db", check_same_thread=False)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS itens (
-            nome TEXT PRIMARY KEY,
-            descricao TEXT,
-            categoria TEXT,
-            quantidade_atual INTEGER NOT NULL,
-            quantidade_regular INTEGER NOT NULL
-        )
-    """)
-    conn.commit()
-    return conn
-
-if "abaixo_minimo_calculado" not in st.session_state:
-    st.session_state.abaixo_minimo_calculado = False
-
-if "reposicao_exibida" not in st.session_state:
-    st.session_state.reposicao_exibida = {}
-
-if "repor_executado" not in st.session_state:
-    st.session_state.repor_executado = False
-
-conn = get_db()
-
-def _dec_repor(key_repor: str):
-    st.session_state[key_repor] = max(0, int(st.session_state.get(key_repor, 1)) - 1)
-
-def _inc_repor(key_repor: str):
-    st.session_state[key_repor] = int(st.session_state.get(key_repor, 1)) + 1
-
-def _executar_repor(nome: str, atual: int, key_repor: str):
-    qtd_repor_val = int(st.session_state.get(key_repor, 1))
-    reposicao_atual = int(st.session_state.reposicao_exibida.get(nome, 0))
-
-    novo_atual = int(atual) + qtd_repor_val
-    conn.execute(
-        "UPDATE itens SET quantidade_atual = ? WHERE nome = ?",
-        (novo_atual, nome)
-    )
-    conn.commit()
-
-    st.session_state[f"inv_input_{nome}"] = novo_atual
-
-    if qtd_repor_val >= reposicao_atual:
-        st.session_state.reposicao_exibida[nome] = 0
-    else:
-        st.session_state.reposicao_exibida[nome] = max(0, reposicao_atual - qtd_repor_val)
-
-    st.session_state[key_repor] = 1
-    st.session_state.repor_executado = True
-
-def _dec_inv(campo_key: str):
-    st.session_state[campo_key] = max(0, int(st.session_state.get(campo_key, 0)) - 1)
-
-def _inc_inv(campo_key: str):
-    st.session_state[campo_key] = int(st.session_state.get(campo_key, 0)) + 1
-
-st.title("🛒 Controle de Estoque & Compras")
-
-aba_estoque, aba_retirada, aba_inventario, aba_abaixo_minimo, aba_compras, aba_cadastro = st.tabs([
-    "📦 Estoque Atual",
-    "📤 Retirada / Devolução",
-    "📝 Inventário / Contagem",
-    "📉 Abaixo do Mínimo",
-    "📋 Lista de Compras",
-    "➕ Cadastrar Produto"
-])
-
-# --- ABA 1: ESTOQUE ATUAL + CONFIGURAÇÃO DE ESTOQUE MÍNIMO ---
-with aba_estoque:
-    cursor = conn.cursor()
-    cursor.execute("SELECT DISTINCT categoria FROM itens ORDER BY categoria")
-    categorias = ["Todas"] + [row[0] for row in cursor.fetchall()]
-
-    col_filtro, col_busca = st.columns([1, 2])
-    cat_selecionada = col_filtro.selectbox("Filtrar por Setor", categorias, key="filtro_est")
-    busca = col_busca.text_input("Pesquisar produto", placeholder="Ex: Arroz, Sabão...", key="busca_est")
-
-    query = "SELECT nome, descricao, categoria, quantidade_atual, quantidade_regular FROM itens WHERE 1=1"
-    params = []
-    if cat_selecionada != "Todas":
-        query += " AND categoria = ?"
-        params.append(cat_selecionada)
-    if busca:
-        query += " AND (nome LIKE ? OR descricao LIKE ?)"
-        params.extend([f"%{busca}%", f"%{busca}%"])
-    query += " ORDER BY nome"
-
-    cursor.execute(query, params)
-    itens = cursor.fetchall()
-
-    st.caption("Veja o estoque atual e ajuste o **Estoque Mínimo** usando os botões **➕** e **➖** ao lado do valor.")
-    st.divider()
-
-    for nome, desc, cat, atual, minimo in itens:
-        c_prod, c_atual, c_min_val, c_mais, c_menos, c_del = st.columns([3.8, 1.7, 1.4, 0.7, 0.7, 0.7])
-        desc_txt = f" — *{desc}*" if desc else ""
-        c_prod.markdown(f"**{nome}**{desc_txt}  \n`{cat}`")
-        c_atual.markdown(f"Estoque Atual:  \n**{atual}** un.")
-        c_min_val.markdown(f"<div class='minimo-box'>Mín: {minimo}</div>", unsafe_allow_html=True)
-
-        if c_mais.button("➕", key=f"inc_min_{nome}", help="Aumentar estoque mínimo"):
-            conn.execute("UPDATE itens SET quantidade_regular = ? WHERE nome = ?", (minimo + 1, nome))
-            conn.commit()
-            st.session_state.reposicao_exibida.pop(nome, None)
-            st.rerun()
-
-        if c_menos.button("➖", key=f"dec_min_{nome}", help="Diminuir estoque mínimo"):
-            novo_min = max(0, minimo - 1)
-            conn.execute("UPDATE itens SET quantidade_regular = ? WHERE nome = ?", (novo_min, nome))
-            conn.commit()
-            st.session_state.reposicao_exibida.pop(nome, None)
-            st.rerun()
-
-        if c_del.button("🗑️", key=f"del_item_{nome}", help="Excluir produto"):
-            conn.execute("DELETE FROM itens WHERE nome = ?", (nome,))
-            conn.commit()
-            st.session_state.pop(f"inv_input_{nome}", None)
-            st.session_state.pop(f"qtd_repor_{nome}", None)
-            st.session_state.reposicao_exibida.pop(nome, None)
-            st.rerun()
-
-        st.divider()
-
-# --- ABA 2: RETIRADA / DEVOLUÇÃO RÁPIDA ---
-with aba_retirada:
-    st.subheader("Retirada e Devolução Rápida")
-    st.caption("Use **➖** para registrar a retirada de 1 unidade ou **➕** para devolver 1 unidade sem burocracia.")
-
-    cursor = conn.cursor()
-    cursor.execute("SELECT DISTINCT categoria FROM itens ORDER BY categoria")
-    categorias_ret = ["Todas"] + [row[0] for row in cursor.fetchall()]
-
-    col_f_ret, col_b_ret = st.columns([1, 2])
-    cat_ret = col_f_ret.selectbox("Filtrar por Setor", categorias_ret, key="filtro_ret")
-    busca_ret = col_b_ret.text_input("Pesquisar produto", placeholder="Ex: Café, Sabonete...", key="busca_ret")
-
-    query_ret = "SELECT nome, descricao, categoria, quantidade_atual, quantidade_regular FROM itens WHERE 1=1"
-    params_ret = []
-    if cat_ret != "Todas":
-        query_ret += " AND categoria = ?"
-        params_ret.append(cat_ret)
-    if busca_ret:
-        query_ret += " AND (nome LIKE ? OR descricao LIKE ?)"
-        params_ret.extend([f"%{busca_ret}%", f"%{busca_ret}%"])
-    query_ret += " ORDER BY nome"
-
-    cursor.execute(query_ret, params_ret)
-    itens_ret = cursor.fetchall()
-
-    st.divider()
-
-    for nome, desc, cat, atual, minimo in itens_ret:
-        c_prod, c_atual_box, c_menos, c_mais = st.columns([5.2, 2.2, 0.8, 0.8])
-        desc_txt = f" — *{desc}*" if desc else ""
-        c_prod.markdown(f"**{nome}**{desc_txt}  \n`{cat}` *(Mínimo: {minimo})*")
-        c_atual_box.markdown(
-            f"<div class='atual-box'>Atual: {atual} un.</div>",
-            unsafe_allow_html=True
-        )
-
-        if c_menos.button("➖", key=f"ret_dec_{nome}", help="Retirar 1 unidade"):
-            nova_qtd = max(0, int(atual) - 1)
-            conn.execute("UPDATE itens SET quantidade_atual = ? WHERE nome = ?", (nova_qtd, nome))
-            conn.commit()
-            st.session_state[f"inv_input_{nome}"] = nova_qtd
-            st.session_state.reposicao_exibida.pop(nome, None)
-            st.rerun()
-
-        if c_mais.button("➕", key=f"ret_inc_{nome}", help="Devolver / adicionar 1 unidade"):
-            nova_qtd = int(atual) + 1
-            conn.execute("UPDATE itens SET quantidade_atual = ? WHERE nome = ?", (nova_qtd, nome))
-            conn.commit()
-            st.session_state[f"inv_input_{nome}"] = nova_qtd
-            st.session_state.reposicao_exibida.pop(nome, None)
-            st.rerun()
-
-        st.divider()
-
-# --- ABA 3: INVENTÁRIO ---
-with aba_inventario:
-    st.subheader("Contagem Física (Inventário)")
-    st.caption("Os campos vêm preenchidos com o **Estoque Atual**. Altere o que for necessário e clique em **Atualizar Estoque Atual com Valores do Inventário**.")
-
-    cursor = conn.cursor()
-    cursor.execute("SELECT DISTINCT categoria FROM itens ORDER BY categoria")
-    categorias_inv = ["Todas"] + [row[0] for row in cursor.fetchall()]
-
-    col_f_inv, col_b_inv = st.columns([1, 2])
-    cat_inv = col_f_inv.selectbox("Filtrar por Setor", categorias_inv, key="filtro_inv")
-    busca_inv = col_b_inv.text_input("Pesquisar produto", placeholder="Ex: Café, Leite...", key="busca_inv")
-
-    query_inv = "SELECT nome, descricao, categoria, quantidade_atual, quantidade_regular FROM itens WHERE 1=1"
-    params_inv = []
-    if cat_inv != "Todas":
-        query_inv += " AND categoria = ?"
-        params_inv.append(cat_inv)
-    if busca_inv:
-        query_inv += " AND (nome LIKE ? OR descricao LIKE ?)"
-        params_inv.extend([f"%{busca_inv}%", f"%{busca_inv}%"])
-    query_inv += " ORDER BY nome"
-
-    cursor.execute(query_inv, params_inv)
-    itens_inv = cursor.fetchall()
-
-    for nome, _, _, atual, _ in itens_inv:
-        campo_key = f"inv_input_{nome}"
-        if campo_key not in st.session_state:
-            st.session_state[campo_key] = int(atual)
-
-    c_btn1, c_btn2, c_btn3 = st.columns([1, 1, 1])
-    if c_btn1.button("↩️ Restaurar Estoque Atual", key="btn_restaurar_inv"):
-        for nome, _, _, atual, _ in itens_inv:
-            st.session_state[f"inv_input_{nome}"] = int(atual)
-        st.rerun()
-
-    if c_btn2.button("🧹 Zerar Inventário", key="btn_zerar_inv"):
-        for nome, _, _, _, _ in itens_inv:
-            st.session_state[f"inv_input_{nome}"] = 0
-        st.rerun()
-
-    if c_btn3.button("⚖️ Igualar ao Estoque Mínimo", key="btn_igualar_inv"):
-        for nome, _, _, _, minimo in itens_inv:
-            st.session_state[f"inv_input_{nome}"] = int(minimo)
-        st.rerun()
-
-    if st.button(
-        "Atualizar Estoque Atual com Valores do Inventário",
-        type="primary",
-        key="btn_atualizar_estoque_inv"
-    ):
-        for nome, _, _, _, _ in itens_inv:
-            nova_qtd = int(st.session_state.get(f"inv_input_{nome}", 0))
-            conn.execute("UPDATE itens SET quantidade_atual = ? WHERE nome = ?", (nova_qtd, nome))
-        conn.commit()
-        st.session_state.reposicao_exibida = {}
-        st.session_state.abaixo_minimo_calculado = True
-        st.rerun()
-
-    st.divider()
-
-    for nome, desc, cat, atual, minimo in itens_inv:
-        campo_key = f"inv_input_{nome}"
-        desc_txt = f" — *{desc}*" if desc else ""
-        st.markdown(
-            f"**{nome}**{desc_txt}  \n`{cat}` — Registrado: **{atual}** *(Mínimo: {minimo})*"
-        )
-        with st.container(key=f"inv_ctl_{nome}"):
-            c_menos, c_num, c_mais = st.columns([1, 1.4, 1])
-            c_menos.button(
-                "➖",
-                key=f"inv_dec_{nome}",
-                on_click=_dec_inv,
-                args=(campo_key,),
-                help="Diminuir quantidade"
-            )
-            c_num.number_input(
-                "Qtd. contada",
-                min_value=0,
-                step=1,
-                key=campo_key,
-                label_visibility="collapsed"
-            )
-            c_mais.button(
-                "➕",
-                key=f"inv_inc_{nome}",
-                on_click=_inc_inv,
-                args=(campo_key,),
-                help="Aumentar quantidade"
-            )
-        st.divider()
-
-# --- ABA 4: ABAIXO DO MÍNIMO ---
-with aba_abaixo_minimo:
-    st.subheader("Itens com Estoque Abaixo do Mínimo")
-
-    if not st.session_state.abaixo_minimo_calculado:
-        st.info(
-            "Este cálculo é disparado pelo botão **'Atualizar Estoque Atual com Valores do Inventário'** "
-            "na aba **📝 Inventário / Contagem**."
-        )
-    else:
-        st.caption("Itens com **Atual - Mínimo < 0**, exibindo a **quantidade de reposição**.")
-
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT categoria, nome, descricao, quantidade_atual, quantidade_regular
-            FROM itens
-            WHERE (quantidade_atual - quantidade_regular) < 0
-            ORDER BY categoria, nome
-        """)
-        abaixo_min = cursor.fetchall()
-
-        if abaixo_min:
-            cat_atual = None
-            for cat, nome, desc, atual, minimo in abaixo_min:
-                qtd_reposicao_banco = max(0, int(minimo) - int(atual))
-                if nome not in st.session_state.reposicao_exibida:
-                    st.session_state.reposicao_exibida[nome] = qtd_reposicao_banco
-
-                reposicao_exibida = int(st.session_state.reposicao_exibida[nome])
-
-                key_repor = f"qtd_repor_{nome}"
-                if key_repor not in st.session_state:
-                    st.session_state[key_repor] = 1
-
-                qtd_repor_val = int(st.session_state[key_repor])
-
-                if cat != cat_atual:
-                    st.markdown(f"### 🏷️ {cat}")
-                    cat_atual = cat
-
-                desc_txt = f" ({desc})" if desc else ""
-                c_info, c_menos, c_qtd, c_mais, c_repor = st.columns([4.6, 0.7, 1.5, 0.7, 1.2])
-
-                c_info.error(
-                    f"**{nome}**{desc_txt} — quantidade de reposição: **{reposicao_exibida}** un."
-                )
-
-                c_menos.button(
-                    "➖",
-                    key=f"repor_dec_{nome}",
-                    help="Diminuir quantidade a repor",
-                    on_click=_dec_repor,
-                    args=(key_repor,)
-                )
-
-                c_qtd.markdown(
-                    f"<div class='atual-box'>Repor: {qtd_repor_val} un.</div>",
-                    unsafe_allow_html=True
-                )
-
-                c_mais.button(
-                    "➕",
-                    key=f"repor_inc_{nome}",
-                    help="Aumentar quantidade a repor",
-                    on_click=_inc_repor,
-                    args=(key_repor,)
-                )
-
-                c_repor.button(
-                    "Repor",
-                    key=f"btn_repor_{nome}",
-                    type="primary",
-                    on_click=_executar_repor,
-                    args=(nome, atual, key_repor)
-                )
-
-                st.divider()
-        else:
-            st.success("Nenhum item está com o estoque abaixo do mínimo!")
-
-# --- ABA 5: LISTA DE REPOSIÇÃO ---
-with aba_compras:
-    st.subheader("Itens para comprar no supermercado")
-    cursor.execute("""
-        SELECT categoria, nome, descricao, quantidade_atual, quantidade_regular,
-               (quantidade_regular - quantidade_atual) AS comprar
-        FROM itens
-        WHERE quantidade_atual < quantidade_regular
-        ORDER BY categoria, nome
-    """)
-    compras = cursor.fetchall()
-
-    if compras:
-        cat_atual = None
-        for cat, nome, desc, atual, minimo, comprar in compras:
-            if cat != cat_atual:
-                st.markdown(f"### 🏷️ {cat}")
-                cat_atual = cat
-            desc_txt = f" ({desc})" if desc else ""
-            st.warning(f"**{nome}**{desc_txt} — Comprar **{comprar}** un. *(Tem {atual} | Mínimo: {minimo})*")
-    else:
-        st.success("Estoque completo! Nenhum item precisa de reposição.")
-
-# --- ABA 6: CADASTRO DE NOVO PRODUTO ---
-with aba_cadastro:
-    with st.form("form_item"):
-        nome = st.text_input("Nome do produto")
-        descricao = st.text_input("Descrição detalhada / Marca (opcional)")
-        categoria = st.selectbox("Classificação", [
-            "Alimentos", "Limpeza", "Hortifruti", "Higiene pessoal",
-            "Utensílios", "Laticínios", "Padaria", "Geral"
-        ])
-        c1, c2 = st.columns(2)
-        qtd_minima = c1.number_input("Estoque Mínimo", min_value=0, value=1, step=1)
-        qtd_atual = c2.number_input("Quantidade Atual (padrão = Estoque Mínimo)", min_value=0, value=int(qtd_minima), step=1)
-
-        if st.form_submit_button("Guardar Produto"):
-            if nome.strip():
-                conn.execute("""
-                    INSERT INTO itens (nome, descricao, categoria, quantidade_atual, quantidade_regular)
-                    VALUES (?, ?, ?, ?, ?)
-                    ON CONFLICT(nome) DO UPDATE SET
-                        descricao = excluded.descricao,
-                        categoria = excluded.categoria,
-                        quantidade_atual = excluded.quantidade_atual,
-                        quantidade_regular = excluded.quantidade_regular
-                """, (nome.strip(), descricao.strip(), categoria, qtd_atual, qtd_minima))
-                conn.commit()
-                st.success(f"'{nome}' guardado com sucesso!")
-                st.rerun()
-
-if st.session_state.repor_executado:
-    st.session_state.repor_executado = False
-    st.rerun()
+    document.getElementById("btn-logout").addEventListener("click", fazerLogout);
+
+    // Reage a login/logout (inclusive em outras abas).
+    // Só reage quando o estado muda (logado <-> deslogado), ignorando
+    // eventos repetidos de SIGNED_IN ao voltar para a aba.
+    let logado = false;
+    db.auth.onAuthStateChange((evento, session) => {
+      const agoraLogado = !!session;
+      if (agoraLogado !== logado) {
+        logado = agoraLogado;
+        // setTimeout evita chamar o Supabase de dentro do callback de auth.
+        setTimeout(verificarSessao, 0);
+      }
+    });
+
+    // --- DADOS ---
+    async function carregarItens() {
+      const { data, error } = await db.from("itens").select("*").order("nome");
+      if (error) {
+        mostrarToast("❌ Erro ao carregar dados do Supabase.");
+        console.error(error);
+        return;
+      }
+      itens = data || [];
+      inventarioTemp = {};
+      itens.forEach(i => { inventarioTemp[i.nome] = i.quantidade_atual; });
+      atualizarCategorias();
+      renderizar();
+    }
+
+    function atualizarCategorias() {
+      const sel = document.getElementById("filtro-cat");
+      const atual = sel.value;
+      const cats = ["Todas", ...new Set(itens.map(i => i.categoria).filter(Boolean))].sort((a, b) => {
+        if (a === "Todas") return -1;
+        if (b === "Todas") return 1;
+        return a.localeCompare(b, "pt-BR");
+      });
+      sel.innerHTML = cats.map(c => `<option value="${esc(c)}">${c === "Todas" ? "Todas as categorias" : esc(c)}</option>`).join("");
+      if (cats.includes(atual)) sel.value = atual;
+    }
+
+    function mudarAba(aba, btn) {
+      abaAtual = aba;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("filtros-bar").style.display =
+        (aba === "compras" || aba === "cadastro") ? "none" : "flex";
+      renderizar();
+    }
+
+    function filtrarItens() {
+      const cat = document.getElementById("filtro-cat").value;
+      const busca = document.getElementById("filtro-busca").value.toLowerCase();
+      return itens.filter(i => {
+        const matchCat = cat === "Todas" || i.categoria === cat;
+        const matchBusca = !busca ||
+          i.nome.toLowerCase().includes(busca) ||
+          (i.descricao && i.descricao.toLowerCase().includes(busca));
+        return matchCat && matchBusca;
+      });
+    }
+
+    async function atualizarCampo(nome, campo, valor) {
+      const novoValor = Math.max(0, valor);
+      const { error } = await db.from("itens").update({ [campo]: novoValor }).eq("nome", nome);
+      if (error) {
+        mostrarToast("❌ Erro ao salvar alteração.");
+        console.error(error);
+        return;
+      }
+      const item = itens.find(i => i.nome === nome);
+      if (item) item[campo] = novoValor;
+      if (campo === "quantidade_atual") inventarioTemp[nome] = novoValor;
+      renderizar();
+    }
+
+    async function excluirItem(nome) {
+      const ok = await confirmarModal({
+        titulo: "Excluir produto",
+        mensagem: `Deseja excluir "${nome}" do estoque? Esta ação não pode ser desfeita.`,
+        textoConfirmar: "Sim, excluir",
+        perigo: true,
+        icone: "🗑️"
+      });
+      if (!ok) return;
+      const { error } = await db.from("itens").delete().eq("nome", nome);
+      if (error) {
+        mostrarToast("❌ Erro ao excluir produto.");
+        console.error(error);
+        return;
+      }
+      itens = itens.filter(i => i.nome !== nome);
+      delete inventarioTemp[nome];
+      mostrarToast("🗑️ Produto excluído.");
+      renderizar();
+    }
+
+    async function salvarInventario() {
+      const updates = Object.entries(inventarioTemp).map(([nome, qtd]) =>
+        db.from("itens").update({ quantidade_atual: Math.max(0, parseInt(qtd) || 0) }).eq("nome", nome)
+      );
+      const resultados = await Promise.all(updates);
+      if (resultados.some(r => r.error)) {
+        mostrarToast("❌ Alguns itens não foram atualizados.");
+      } else {
+        mostrarToast("✅ Estoque atualizado com sucesso!");
+      }
+      carregarItens();
+    }
+
+    async function efetivarCompras() {
+      const marcados = itens.filter(i =>
+        comprasMarcadas.has(i.nome) && i.quantidade_atual < i.quantidade_regular
+      );
+      if (marcados.length === 0) {
+        mostrarToast("⚠️ Marque ao menos um item.");
+        return;
+      }
+
+      const ok = await confirmarModal({
+        titulo: "Efetivar compras",
+        mensagem: marcados.length === 1
+          ? "A quantidade abaixo será adicionada ao estoque atual."
+          : `As quantidades dos ${marcados.length} itens abaixo serão adicionadas ao estoque atual.`,
+        itens: marcados.map(i => ({
+          nome: i.nome,
+          detalhe: `+${i.quantidade_regular - i.quantidade_atual}`
+        })),
+        textoConfirmar: "Sim, efetivar",
+        icone: "🛒"
+      });
+      if (!ok) return;
+
+      const resultados = await Promise.all(marcados.map(i => {
+        const novaQtd = i.quantidade_atual + (i.quantidade_regular - i.quantidade_atual);
+        return db.from("itens").update({ quantidade_atual: novaQtd }).eq("nome", i.nome)
+          .then(r => ({ item: i, novaQtd, error: r.error }));
+      }));
+
+      let falhas = 0;
+      resultados.forEach(({ item, novaQtd, error }) => {
+        if (error) {
+          falhas++;
+          console.error(error);
+        } else {
+          item.quantidade_atual = novaQtd;
+          inventarioTemp[item.nome] = novaQtd;
+          comprasMarcadas.delete(item.nome);
+        }
+      });
+
+      mostrarToast(falhas
+        ? `❌ ${falhas} item(ns) não foram atualizados.`
+        : "✅ Compras efetivadas e estoque atualizado!");
+      renderizar();
+    }
+
+    async function cadastrarProduto(form) {
+      const nome = document.getElementById("cad-nome").value.trim();
+      const descricao = document.getElementById("cad-desc").value.trim();
+      const categoria = document.getElementById("cad-cat").value.trim() || "Geral";
+      const quantidade_regular = parseInt(document.getElementById("cad-min").value) || 1;
+      const quantidade_atual = parseInt(document.getElementById("cad-atual").value) || 0;
+
+      if (!nome) return;
+
+      const { error } = await db.from("itens").upsert({
+        nome, descricao, categoria, quantidade_atual, quantidade_regular
+      });
+
+      if (error) {
+        mostrarToast("❌ Erro ao guardar produto.");
+        console.error(error);
+      } else {
+        mostrarToast(`✅ "${nome}" guardado!`);
+        form.reset();
+        carregarItens();
+      }
+    }
+
+    // --- RENDERIZAÇÃO ---
+    function tituloItem(i) {
+      return `${esc(i.nome)} ${i.descricao ? `<span class="item-desc">— ${esc(i.descricao)}</span>` : ""}`;
+    }
+
+    function renderizar() {
+      const box = document.getElementById("conteudo");
+
+      if (abaAtual === "estoque") {
+        const lista = filtrarItens();
+        box.innerHTML = lista.map(i => `
+          <div class="item-card">
+            <div class="item-info">
+              <div class="item-title">${tituloItem(i)}</div>
+              <span class="badge">${esc(i.categoria || "Geral")}</span>
+            </div>
+            <div class="controls">
+              <div class="qty-box">Atual: ${esc(i.quantidade_atual)}</div>
+              <div class="qty-box">Mín: ${esc(i.quantidade_regular)}</div>
+              <button class="btn-icon" data-acao="ajustar" data-nome="${esc(i.nome)}" data-campo="quantidade_regular" data-delta="-1">➖</button>
+              <button class="btn-icon" data-acao="ajustar" data-nome="${esc(i.nome)}" data-campo="quantidade_regular" data-delta="1">➕</button>
+              <button class="btn-icon" data-acao="excluir" data-nome="${esc(i.nome)}">🗑️</button>
+            </div>
+          </div>
+        `).join("") || "<p>Nenhum produto encontrado.</p>";
+      }
+
+      else if (abaAtual === "retirada") {
+        const lista = filtrarItens();
+        box.innerHTML = lista.map(i => `
+          <div class="item-card">
+            <div class="item-info">
+              <div class="item-title">${tituloItem(i)}</div>
+              <span class="badge">${esc(i.categoria || "Geral")} • Mín: ${esc(i.quantidade_regular)}</span>
+            </div>
+            <div class="controls">
+              <div class="qty-box">Atual: ${esc(i.quantidade_atual)}</div>
+              <button class="btn-icon" data-acao="ajustar" data-nome="${esc(i.nome)}" data-campo="quantidade_atual" data-delta="-1">➖</button>
+              <button class="btn-icon" data-acao="ajustar" data-nome="${esc(i.nome)}" data-campo="quantidade_atual" data-delta="1">➕</button>
+            </div>
+          </div>
+        `).join("") || "<p>Nenhum produto encontrado.</p>";
+      }
+
+      else if (abaAtual === "inventario") {
+        const lista = filtrarItens();
+        box.innerHTML = `
+          <div style="margin-bottom: 14px;">
+            <button class="btn-primary" data-acao="salvar-inventario">💾 Salvar Contagem e Atualizar Estoque</button>
+          </div>
+          ${lista.map(i => `
+            <div class="item-card">
+              <div class="item-info">
+                <div class="item-title">${esc(i.nome)}</div>
+                <span class="badge">${esc(i.categoria || "Geral")} • Registrado: ${esc(i.quantidade_atual)}</span>
+              </div>
+              <div class="controls">
+                <input type="number" min="0" value="${esc(inventarioTemp[i.nome] ?? i.quantidade_atual)}"
+                  data-inv-nome="${esc(i.nome)}"
+                  style="width: 90px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 16px; text-align: center;" />
+              </div>
+            </div>
+          `).join("") || "<p>Nenhum produto encontrado.</p>"}
+        `;
+      }
+
+      else if (abaAtual === "compras") {
+        const faltando = itens
+          .filter(i => i.quantidade_atual < i.quantidade_regular)
+          .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+        if (faltando.length === 0) {
+          box.innerHTML = `<div class="alert-ok">✅ Tudo em dia! Nenhum item abaixo da quantidade mínima.</div>`;
+        } else {
+          box.innerHTML = `
+            <div style="margin-bottom: 14px;">
+              <button class="btn-primary" data-acao="efetivar-compras">✅ Efetivar itens marcados</button>
+            </div>
+            ${faltando.map(i => `
+              <label class="alert-warn compra-item">
+                <input type="checkbox" class="compra-check" data-compra-nome="${esc(i.nome)}"
+                  ${comprasMarcadas.has(i.nome) ? "checked" : ""} />
+                <span>
+                  <strong>${esc(i.nome)}</strong>${i.descricao ? ` — ${esc(i.descricao)}` : ""}
+                  <br />
+                  Comprar: <strong>${i.quantidade_regular - i.quantidade_atual}</strong>
+                  (atual ${esc(i.quantidade_atual)} / mín ${esc(i.quantidade_regular)})
+                  • ${esc(i.categoria || "Geral")}
+                </span>
+              </label>
+            `).join("")}
+          `;
+        }
+      }
+
+      else if (abaAtual === "cadastro") {
+        const cats = [...new Set(itens.map(i => i.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+        box.innerHTML = `
+          <form class="form-grid" id="form-cadastro">
+            <div>
+              <label for="cad-nome">Nome do produto</label>
+              <input type="text" id="cad-nome" required placeholder="Ex.: Arroz" />
+            </div>
+            <div>
+              <label for="cad-desc">Descrição (opcional)</label>
+              <input type="text" id="cad-desc" placeholder="Ex.: Tipo 1, pacote 5kg" />
+            </div>
+            <div>
+              <label for="cad-cat">Categoria</label>
+              <input type="text" id="cad-cat" list="lista-categorias" placeholder="Ex.: Mercearia" />
+              <datalist id="lista-categorias">
+                ${cats.map(c => `<option value="${esc(c)}"></option>`).join("")}
+              </datalist>
+            </div>
+            <div>
+              <label for="cad-min">Quantidade mínima</label>
+              <input type="number" id="cad-min" min="0" value="1" />
+            </div>
+            <div>
+              <label for="cad-atual">Quantidade atual</label>
+              <input type="number" id="cad-atual" min="0" value="0" />
+            </div>
+            <button type="submit" class="btn-primary">💾 Guardar Produto</button>
+          </form>
+        `;
+      }
+    }
+
+    // --- EVENTOS DA INTERFACE ---
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => mudarAba(btn.dataset.aba, btn));
+    });
+    document.getElementById("filtro-cat").addEventListener("change", renderizar);
+    document.getElementById("filtro-busca").addEventListener("input", renderizar);
+
+    const conteudo = document.getElementById("conteudo");
+
+    conteudo.addEventListener("click", (e) => {
+      const el = e.target.closest("[data-acao]");
+      if (!el) return;
+      const nome = el.dataset.nome;
+      switch (el.dataset.acao) {
+        case "ajustar": {
+          const item = itens.find(i => i.nome === nome);
+          if (item) atualizarCampo(nome, el.dataset.campo, item[el.dataset.campo] + Number(el.dataset.delta));
+          break;
+        }
+        case "excluir":
+          excluirItem(nome);
+          break;
+        case "salvar-inventario":
+          salvarInventario();
+          break;
+        case "efetivar-compras":
+          efetivarCompras();
+          break;
+      }
+    });
+
+    conteudo.addEventListener("change", (e) => {
+      if (e.target.classList.contains("compra-check")) {
+        const n = e.target.dataset.compraNome;
+        if (e.target.checked) comprasMarcadas.add(n); else comprasMarcadas.delete(n);
+        return;
+      }
+      const nome = e.target.dataset && e.target.dataset.invNome;
+      if (nome !== undefined) inventarioTemp[nome] = e.target.value;
+    });
+
+    conteudo.addEventListener("submit", (e) => {
+      if (e.target.id === "form-cadastro") {
+        e.preventDefault();
+        cadastrarProduto(e.target);
+      }
+    });
+
+    // --- INICIALIZAÇÃO ---
+    verificarSessao();
+  </script>
+</body>
+</html>
